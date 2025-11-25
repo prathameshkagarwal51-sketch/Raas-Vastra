@@ -1,86 +1,263 @@
-"use client"
-import Link from "next/link"
-import { useState } from "react"
-import { useCart } from "./CartContext"
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { getSupabaseClient } from "@/lib/supabaseClient";
+import { useCart } from "./CartContext";
 
 export default function Navbar() {
-  const [open, setOpen] = useState(false)
-  const { count } = useCart()
+  const supabase = getSupabaseClient();
+  const { count } = useCart();
+  const [user, setUser] = useState<any>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const [profileName, setProfileName] = useState<string | null>(null);
+
+  // Load auth user
+  useEffect(() => {
+    supabase.auth.getUser().then((res) => setUser(res.data?.user ?? null));
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        setUser(session?.user ?? null);
+      }
+    );
+
+    return () => {
+      try {
+        listener?.subscription?.unsubscribe?.();
+      } catch {
+        // ignore
+      }
+    };
+  }, [supabase]);
+
+  // Load profile name
+  useEffect(() => {
+    const loadProfile = async () => {
+      if (!user) {
+        setProfileName(null);
+        return;
+      }
+
+      const { data: profile, error } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (error) {
+        console.error("Error loading profile in navbar:", error);
+        setProfileName(null);
+      } else {
+        setProfileName(profile?.full_name || null);
+      }
+    };
+
+    loadProfile();
+  }, [user, supabase]);
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    setUser(null);
+    setProfileName(null);
+  }
+
+  const greeting =
+    profileName?.split(" ")?.[0] ||
+    user?.email?.split("@")?.[0] ||
+    (user ? "there" : "");
 
   return (
-    <header className="w-full border-b bg-white/60 backdrop-blur-sm">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <div className="flex items-center">
-            <Link href="/" className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#7A1E2E] to-[#005F57] flex items-center justify-center text-white font-serif text-lg">
-                RV
-              </div>
-              <div>
-                <div className="text-lg font-serif">Raas Vastra</div>
-                <div className="text-xs text-gray-500 -mt-0.5">Where tradition dances</div>
-              </div>
-            </Link>
+    <header className="w-full border-b bg-white/70 backdrop-blur-sm">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        {/* LEFT: Logo */}
+        <Link href="/" className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50 via-amber-50 to-emerald-50 text-[10px] font-semibold tracking-wide">
+            RAAS
           </div>
-
-          {/* Search (desktop) */}
-          <div className="flex-1 px-4 hidden md:flex">
-            <div className="w-full max-w-xl mx-auto">
-              <label htmlFor="search" className="sr-only">Search sarees</label>
-              <div className="relative">
-                <input
-                  id="search"
-                  placeholder="Search fabric, weave, colour (e.g. silk, banarasi, peacock green)"
-                  className="w-full border rounded-full py-2 px-4 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-amber-200"
-                />
-                <button className="absolute right-1 top-1/2 -translate-y-1/2 px-3 py-1.5 text-sm rounded-full bg-amber-50 border">Search</button>
-              </div>
+          <div>
+            <div className="text-lg font-serif tracking-wide">
+              Raas Vastra
+            </div>
+            <div className="text-xs text-gray-500 -mt-0.5">
+              Where tradition dances
             </div>
           </div>
+        </Link>
 
-          {/* Icons */}
-          <div className="flex items-center gap-3">
-            <Link href="/wishlist" className="hidden sm:inline-flex items-center gap-2 px-3 py-2 text-sm rounded hover:bg-gray-50">
-              <span aria-hidden>❤️</span>
-              <span className="text-sm">Wishlist</span>
-            </Link>
+        {/* CENTER: desktop nav */}
+        <nav className="hidden items-center gap-6 text-sm md:flex">
+          <Link href="/about" className="hover:text-rose-700">
+            About Us
+          </Link>
+          <Link href="/products" className="hover:text-rose-700">
+            Products
+          </Link>
+          <Link href="/contact" className="hover:text-rose-700">
+            Contact Us
+          </Link>
+        </nav>
 
-            <Link href="/cart" className="inline-flex items-center gap-2 px-3 py-2 rounded hover:bg-gray-50">
-              <span aria-hidden>🛒</span>
-              <span className="text-sm hidden sm:inline">Cart</span>
-              {count > 0 && <span className="ml-2 text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded">{count}</span>}
-            </Link>
+        {/* RIGHT */}
+        <div className="flex items-center gap-3 text-sm">
+          {user ? (
+            <>
+              <span className="hidden text-gray-700 sm:inline">
+                Hi, {greeting}
+              </span>
+              <button
+                onClick={handleLogout}
+                className="hidden rounded border bg-gray-800 px-3 py-1 text-xs text-white hover:bg-gray-900 sm:inline-block"
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/auth/login"
+                className="hidden rounded px-3 py-2 hover:bg-gray-50 sm:inline-block"
+              >
+                Login
+              </Link>
+              <Link
+                href="/auth/signup"
+                className="hidden rounded px-3 py-2 hover:bg-gray-50 sm:inline-block"
+              >
+                Sign up
+              </Link>
+            </>
+          )}
 
-            <Link href="/account" className="hidden sm:inline-flex items-center gap-2 px-3 py-2 rounded hover:bg-gray-50">
-              <span aria-hidden>👤</span>
-              <span className="text-sm">Account</span>
-            </Link>
+          {/* Cart on desktop */}
+          <Link
+            href="/cart"
+            className="hidden items-center gap-1 rounded px-2 py-1 text-xs hover:bg-gray-50 sm:inline-flex"
+          >
+            🛒 Cart
+            {typeof count === "number" && count > 0 && (
+              <span className="text-[11px] text-rose-600">
+                ({count})
+              </span>
+            )}
+          </Link>
 
-            {/* Mobile menu button */}
-            <button
-              onClick={() => setOpen(!open)}
-              className="md:hidden inline-flex items-center justify-center p-2 rounded hover:bg-gray-100"
-              aria-label="Toggle menu"
-            >
-              <span aria-hidden>☰</span>
-            </button>
-          </div>
+          {/* Menu button */}
+          <button
+            type="button"
+            onClick={() => setMenuOpen((o) => !o)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border text-xs hover:bg-gray-50"
+            aria-label="Open menu"
+          >
+            ☰
+          </button>
+
+          {menuOpen && (
+            <div className="absolute right-4 top-14 mt-1 w-48 rounded-md border bg-white text-sm shadow-lg">
+              {user ? (
+                <>
+                  <div className="border-b px-3 py-2 text-xs text-gray-500">
+                    Signed in as{" "}
+                    <span className="font-medium">
+                      {profileName || user.email}
+                    </span>
+                  </div>
+                  <Link
+                    href="/account"
+                    className="block px-3 py-2 hover:bg-gray-50"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    👤 My Profile
+                  </Link>
+                  <Link
+                    href="/account/orders"
+                    className="block px-3 py-2 hover:bg-gray-50"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    📦 My Orders
+                  </Link>
+                  <Link
+                    href="/wishlist"
+                    className="block px-3 py-2 hover:bg-gray-50"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    ❤️ Wishlist
+                  </Link>
+                  <Link
+                    href="/cart"
+                    className="block px-3 py-2 hover:bg-gray-50"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    🛒 Cart{" "}
+                    {typeof count === "number" && count > 0 && (
+                      <span className="ml-1 text-xs text-rose-600">
+                        ({count})
+                      </span>
+                    )}
+                  </Link>
+                  <Link
+                    href="/contact"
+                    className="block px-3 py-2 hover:bg-gray-50"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    📞 Contact Us
+                  </Link>
+                  <button
+                    type="button"
+                    className="block w-full px-3 py-2 text-left text-xs text-red-600 hover:bg-gray-50"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      handleLogout();
+                    }}
+                  >
+                    Logout
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href="/auth/login"
+                    className="block px-3 py-2 hover:bg-gray-50"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Login
+                  </Link>
+                  <Link
+                    href="/auth/signup"
+                    className="block px-3 py-2 hover:bg-gray-50"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Sign up
+                  </Link>
+                  <Link
+                    href="/products"
+                    className="block px-3 py-2 hover:bg-gray-50"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Browse Sarees
+                  </Link>
+                  <Link
+                    href="/contact"
+                    className="block px-3 py-2 hover:bg-gray-50"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    📞 Contact Us
+                  </Link>
+                  <Link
+                    href="/cart"
+                    className="block px-3 py-2 hover:bg-gray-50"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    🛒 Cart
+                  </Link>
+                </>
+              )}
+            </div>
+          )}
         </div>
-
-        {/* Mobile menu */}
-        {open && (
-          <nav className="md:hidden mt-3 pb-3 border-t">
-            <div className="flex flex-col gap-2">
-              <Link href="/shop" className="px-3 py-2 rounded hover:bg-gray-50">Shop</Link>
-              <Link href="/collections" className="px-3 py-2 rounded hover:bg-gray-50">Collections</Link>
-              <Link href="/wishlist" className="px-3 py-2 rounded hover:bg-gray-50">Wishlist</Link>
-              <Link href="/cart" className="px-3 py-2 rounded hover:bg-gray-50">Cart</Link>
-              <Link href="/account" className="px-3 py-2 rounded hover:bg-gray-50">Account</Link>
-            </div>
-          </nav>
-        )}
       </div>
     </header>
-  )
+  );
 }
+

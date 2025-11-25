@@ -1,42 +1,58 @@
-"use client"
-import Link from "next/link"
-import { useCart } from "./CartContext"
+"use client";
 
-type Props = {
-  id: string
-  title: string
-  price: number
-  img: string
-  badge?: string
-}
+import Link from "next/link";
+import type { Product } from "@/types/db";
 
-export default function ProductCard({ id, title, price, img, badge }: Props) {
-  const { add } = useCart()
+export default function ProductCard({ product }: { product: Product }) {
+  if (!product) return null;
+
+  const image =
+    product.images && product.images.trim() !== ""
+      ? product.images
+      : "/placeholder-product.png";
+
+  const isOutOfStock = product.stock_qty <= 0;
 
   return (
-    <article className="border rounded-lg overflow-hidden bg-white hover:shadow-md transition">
-      <Link href={`/product/${id}`}>
-        <div className="aspect-[3/4] w-full bg-gray-50">
-          <img src={img} alt={title} className="w-full h-full object-cover" />
-        </div>
-      </Link>
+    <Link
+      href={`/products/${product.slug}`}
+      className="group flex flex-col rounded-lg border bg-white/80 p-3 shadow-sm"
+    >
+      <div className="relative w-full">
+        {/* Sold Out badge */}
+        {isOutOfStock && (
+          <span className="absolute right-2 top-2 rounded-full bg-black/80 px-2 py-1 text-xs font-medium text-white">
+            Sold Out
+          </span>
+        )}
 
-      <div className="p-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium text-gray-800">{title}</h3>
-          {badge && <span className="text-xs bg-amber-50 text-amber-700 px-2 py-1 rounded">{badge}</span>}
-        </div>
-
-        <div className="mt-2 flex items-center justify-between">
-          <div className="text-sm font-semibold">₹{price}</div>
-          <button
-            onClick={() => add({ id, title, price, img })}
-            className="text-sm px-3 py-1 rounded border hover:bg-gray-50"
-          >
-            Add
-          </button>
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={image}
+          alt={product.name}
+          className="aspect-[3/4] w-full rounded mb-2 object-cover"
+        />
       </div>
-    </article>
-  )
+
+      <h3 className="line-clamp-1 text-sm font-medium">{product.name}</h3>
+
+      <p className="text-neutral-800 font-semibold">
+        ₹{product.price_inr.toLocaleString("en-IN")}
+      </p>
+
+      {/* Stock status */}
+      <p className="mt-1 text-xs">
+        {isOutOfStock ? (
+          <span className="font-medium text-red-600">Currently sold out</span>
+        ) : product.stock_qty <= 3 ? (
+          <span className="font-medium text-amber-600">
+            Only {product.stock_qty} left
+          </span>
+        ) : (
+          <span className="text-green-700">In stock</span>
+        )}
+      </p>
+    </Link>
+  );
 }
+
